@@ -17,7 +17,8 @@ class InvoiceApp(ctxt.CTk):
         self.geometry("1000x750")
         self.minsize(900, 650)
 
-        self.base_dir = "Sundar Lal Mega Mart"
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        self.base_dir = os.path.join(script_dir, "Sundar Lal Mega Mart")
         self.csv_path = os.path.join(self.base_dir, "products.csv")
         self.invoice_items = []
         self.gst_rate = 0.10  
@@ -81,7 +82,7 @@ class InvoiceApp(ctxt.CTk):
                         'Stock': str(details['stock'])
                     })
             
-            #self.refresh_analytics_dashboard()
+            self.refresh_analytics_dashboard()
         except Exception as e:
             messagebox.showerror("Sync Error", f"Failed to save database updates: {e}")
 
@@ -112,9 +113,9 @@ class InvoiceApp(ctxt.CTk):
             self.tab_view.add("POS Billing Terminal")
             self.tab_view.add("Inventory Analytics & Alerts")
     
-            #self.setup_pos_tab_layout()
-            #self.setup_analytics_tab_layout()
-            #self.refresh_analytics_dashboard()
+            self.setup_pos_tab_layout()
+            self.setup_analytics_tab_layout()
+            self.refresh_analytics_dashboard()
     def toggle_theme_mode(self):
             if self.theme_switch.get() == 1:
                 ctxt.set_appearance_mode("dark")
@@ -297,6 +298,186 @@ class InvoiceApp(ctxt.CTk):
         self.subtotal_label.configure(text=f"INR {subtotal:.2f}")
         self.gst_label.configure(text=f"INR {gst_amt:.2f}")
         self.final_total_label.configure(text=f"INR {grand_total:.2f}")
+    def setup_analytics_tab_layout(self):
+            analytics_tab = self.tab_view.tab("Inventory Analytics & Alerts")
+            analytics_tab.grid_columnconfigure((0, 1, 2), weight=1)
+            analytics_tab.grid_rowconfigure(1, weight=1)
+    
+            # Dynamic Metrics Highlight Cards
+            self.total_skus_card = ctxt.CTkButton(analytics_tab, text="Total Active SKUs\n0", font=ctxt.CTkFont(size=14, weight="bold"), fg_color="#2C3E50", state="disabled")
+            self.total_skus_card.grid(row=0, column=0, padx=15, pady=15, sticky="ew")
+    
+            self.low_stock_card = ctxt.CTkButton(analytics_tab, text="Low Stock Alerts\n0", font=ctxt.CTkFont(size=14, weight="bold"), fg_color="#E67E22", state="disabled")
+            self.low_stock_card.grid(row=0, column=1, padx=15, pady=15, sticky="ew")
+    
+            self.out_stock_card = ctxt.CTkButton(analytics_tab, text="Out of Stock Items\n0", font=ctxt.CTkFont(size=14, weight="bold"), fg_color="#C0392B", state="disabled")
+            self.out_stock_card.grid(row=0, column=2, padx=15, pady=15, sticky="ew")
+    
+            # Inventory Table Output Viewer Frame Box
+            table_frame = ctxt.CTkFrame(analytics_tab)
+            table_frame.grid(row=1, column=0, columnspan=3, padx=15, pady=10, sticky="nsew")
+            table_frame.grid_columnconfigure(0, weight=1)
+            table_frame.grid_rowconfigure(1, weight=1)
+    
+            ctxt.CTkLabel(table_frame, text="Active Inventory Log (Stock Depletion Matrix)", font=ctxt.CTkFont(size=14, weight="bold")).grid(row=0, column=0, padx=15, pady=10, sticky="w")
+    
+            self.inv_tree = ttk.Treeview(table_frame, columns=("ID", "Product Name", "Unit Price", "Available Stock Status"), show="headings")
+            self.inv_tree.grid(row=1, column=0, padx=15, pady=10, sticky="nsew")
+            
+            self.inv_tree.heading("ID", text="Product ID")
+            self.inv_tree.heading("Product Name", text="Product Name")
+            self.inv_tree.heading("Unit Price", text="Unit Price (INR)")
+            self.inv_tree.heading("Available Stock Status", text="Available Stock Status")
+            
+            self.inv_tree.column("ID", width=100, anchor="center")
+            self.inv_tree.column("Product Name", width=350, anchor="w")
+            self.inv_tree.column("Unit Price", width=150, anchor="e")
+            self.inv_tree.column("Available Stock Status", width=180, anchor="center")
+    def refresh_analytics_dashboard(self):
+            """Calculates live database statistics to populate dynamic dashboard widgets."""
+            for item in self.inv_tree.get_children():
+                self.inv_tree.delete(item)
+    
+            total_skus = len(self.products_data)
+            low_stock_count = 0
+            out_of_stock_count = 0
+    
+            for pid, details in self.products_data.items():
+                stock = details['stock']
+                status_text = f"{stock} units remaining"
+                
+                if stock == 0:
+                    out_of_stock_count += 1
+                    status_text = "❌ OUT OF STOCK"
+                elif stock <= 10:
+                    low_stock_count += 1
+                    status_text = f"⚠️ CRITICAL LOW ({stock})"
+    
+                self.inv_tree.insert("", "end", values=(pid, details['name'], f"{details['price']:.2f}", status_text))
+    
+            self.total_skus_card.configure(text=f"Total Active SKUs\n{total_skus}")
+            self.low_stock_card.configure(text=f"Low Stock Alerts\n{low_stock_count}")
+            self.out_stock_card.configure(text=f"Out of Stock Items\n{out_of_stock_count}")
+    def generate_invoice_pdf(self):
+            fn = self.first_name_entry.get().strip()
+            ln = self.last_name_entry.get().strip()
+            ph = self.contact_no_entry.get().strip()
+    
+            if not fn or not ln or not ph:
+                messagebox.showerror("Checkout Lock", "Incomplete Customer Metadata. Validation fields are mandatory.")
+                return
+            if not self.invoice_items:
+                messagebox.showerror("Checkout Lock", "Transaction basket is empty. Add active commodities to compute invoice structures.")
+                return
+    
+            # Core Business Logic Execution: Decrement live memory storage balance values & write updates directly back to file database formats
+            for item in self.invoice_items:
+                pid = item['id']
+                self.products_data[pid]['stock'] -= item['quantity']
+            
+            self.save_products_data()
+    
+            # Generate Upgraded Production PDF Grid Presentation Structural Formats
+            pdf = FPDF()
+            pdf.add_page()
+            pdf.set_auto_page_break(auto=True, margin=15)
+    
+            # Enterprise Document Header Typography Block Layout
+            pdf.set_font("Helvetica", "B", 22)
+            pdf.set_text_color(46, 204, 113) # Corporate Theme Color Accent
+            pdf.cell(0, 15, "SUNDAR LAL MEGA MART", ln=True, align="L")
+            
+            pdf.set_font("Helvetica", "", 10)
+            pdf.set_text_color(127, 140, 141)
+            pdf.cell(0, 5, "Automated Cloud-Sync Point of Sale Ledger Receipt System", ln=True, align="L")
+            pdf.cell(0, 5, f"Timestamp Reference generation window string: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}", ln=True, align="L")
+            pdf.ln(8)
+            
+            # Grid Rule Separator Layout Drawing bounds
+            pdf.set_draw_color(189, 195, 199)
+            pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+            pdf.ln(8)
+    
+            # Dual Column Meta Data Content Boxing Grid Bounds
+            pdf.set_font("Helvetica", "B", 11)
+            pdf.set_text_color(44, 62, 80)
+            pdf.cell(95, 7, "CUSTOMER PROFILE DISPATCH:", ln=0)
+            pdf.cell(95, 7, "INVOICE REFERENCE PROPERTIES:", ln=1)
+            
+            pdf.set_font("Helvetica", "", 11)
+            pdf.set_text_color(0, 0, 0)
+            pdf.cell(95, 6, f"Name Ident: {fn} {ln}", ln=0)
+            pdf.cell(95, 6, f"Invoice Reference: SLMM-TXN-{int(datetime.now().timestamp())}", ln=1)
+            pdf.cell(95, 6, f"Contact Interface Gateway: +91 {ph}", ln=0)
+            pdf.cell(95, 6, "Payment Mode Cluster: Verified Cash/Digital POS Split", ln=1)
+            pdf.ln(10)
+    
+            # Tabular Core Ledger Execution Columns
+            pdf.set_fill_color(44, 62, 80) 
+            pdf.set_text_color(255, 255, 255) 
+            pdf.set_font("Helvetica", "B", 10)
+            col_widths = [15, 20, 75, 25, 20, 35] 
+    
+            headers = ["S.No", "Item ID", "Commodity Particular", "Unit Cost", "Qty", "Gross Amount"]
+            for j, h in enumerate(headers):
+                align = "L" if j == 2 else ("R" if j in (3, 5) else "C")
+                pdf.cell(col_widths[j], 10, h, 1, 0, align, True)
+            pdf.ln(10)
+    
+            # Tabular Core Ledger Rows Output Engine Execution Loop mapping values
+            pdf.set_font("Helvetica", "", 10)
+            pdf.set_text_color(0, 0, 0)
+            pdf.set_fill_color(248, 249, 250) 
+            
+            row_alternator_toggle = False
+            for k, item in enumerate(self.invoice_items):
+                pdf.cell(col_widths[0], 8, str(k + 1), 1, 0, "C", row_alternator_toggle)
+                pdf.cell(col_widths[1], 8, item['id'], 1, 0, "C", row_alternator_toggle)
+                pdf.cell(col_widths[2], 8, item['name'], 1, 0, "L", row_alternator_toggle)
+                pdf.cell(col_widths[3], 8, f"{item['price']:.2f}", 1, 0, "R", row_alternator_toggle)
+                pdf.cell(col_widths[4], 8, str(item['quantity']), 1, 0, "C", row_alternator_toggle)
+                pdf.cell(col_widths[5], 8, f"{item['amount']:.2f}", 1, 1, "R", row_alternator_toggle)
+                row_alternator_toggle = not row_alternator_toggle
+            pdf.ln(6)
+    
+            # Calculation Accumulator Output Sidebar Block Framing Layout Bounds
+            subtotal = sum(item['amount'] for item in self.invoice_items)
+            gst_amount = subtotal * self.gst_rate
+            final_total = subtotal + gst_amount
+    
+            pdf.set_font("Helvetica", "", 11)
+            pdf.cell(130, 8, "", ln=0)
+            pdf.cell(25, 8, "Subtotal:", ln=0, align="L")
+            pdf.cell(35, 8, f"INR {subtotal:.2f}", ln=1, align="R")
+    
+            pdf.cell(130, 8, "", ln=0)
+            pdf.cell(25, 8, f"GST ({int(self.gst_rate*100)}%):", ln=0, align="L")
+            pdf.cell(35, 8, f"INR {gst_amount:.2f}", ln=1, align="R")
+    
+            pdf.line(140, pdf.get_y(), 200, pdf.get_y())
+            pdf.ln(2)
+    
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_text_color(46, 204, 113)
+            pdf.cell(130, 10, "", ln=0)
+            pdf.cell(25, 10, "Grand Total:", ln=0, align="L")
+            pdf.cell(35, 10, f"INR {final_total:.2f}", ln=1, align="R")
+    
+            # Output PDF Generation Block
+            try:
+                pdf_filename = os.path.join(self.base_dir, "invoice.pdf")
+                pdf.output(pdf_filename)
+                messagebox.showinfo("POS Master Success Engine", f"Invoice generated cleanly and stored dynamically:\n{pdf_filename}")
+                
+                # Clear complete transactional buffer properties state maps for next deployment iteration
+                self.invoice_items = []
+                self.update_invoice_display()
+                self.calculate_totals()
+                self.first_name_entry.delete(0, tk.END)
+                self.last_name_entry.delete(0, tk.END)
+                self.contact_no_entry.delete(0, tk.END)
+            except Exception as e:
+                messagebox.showerror("Output Printing Failure", f"Failed to output binary file streams to system media paths: {e}")
 if __name__ == "__main__":
     app = InvoiceApp()
     app.mainloop()
